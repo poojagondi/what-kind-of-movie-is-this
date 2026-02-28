@@ -1,0 +1,8 @@
+fastapi
+uvicorn
+# pydantic is included with fastapi, but let's list it
+pydantic
+yt-dlp
+opencv-python-headless
+google-genai
+python-dotenv
