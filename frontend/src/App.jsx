@@ -31,7 +31,15 @@ function App() {
       })
 
       if (!response.ok) {
-        throw new Error('Failed to identify. Is the backend running?')
+        const text = await response.text()
+        let msg = `Request failed (${response.status})`
+        try {
+          const j = JSON.parse(text)
+          if (j.detail) msg += `: ${typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail)}`
+        } catch {
+          if (text) msg += `: ${text.slice(0, 100)}`
+        }
+        throw new Error(msg)
       }
 
       const data = await response.json()

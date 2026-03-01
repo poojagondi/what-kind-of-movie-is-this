@@ -2,7 +2,7 @@ fastapi
 uvicorn
 # pydantic is included with fastapi, but let's list it
 pydantic
-yt-dlp
+yt-dlp>=2024.1.1
 opencv-python-headless
 google-genai
 python-dotenv

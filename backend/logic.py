@@ -1,11 +1,26 @@
 import subprocess
 import json
 import re
+import sys
 import cv2
 import os
 from google import genai
 from google.genai import types
 from dotenv import load_dotenv
+
+
+def _normalize_video_url(url):
+    """Convert YouTube Shorts / Reels URLs to a form yt-dlp handles reliably."""
+    url = (url or "").strip()
+    # YouTube Shorts: .../shorts/VIDEO_ID -> .../watch?v=VIDEO_ID
+    m = re.match(r"(https?://)?(www\.)?youtube\.com/shorts/([a-zA-Z0-9_-]+)", url, re.IGNORECASE)
+    if m:
+        return f"https://www.youtube.com/watch?v={m.group(3)}"
+    # youtu.be/VIDEO_ID
+    m = re.match(r"(https?://)?youtu\.be/([a-zA-Z0-9_-]+)", url, re.IGNORECASE)
+    if m:
+        return f"https://www.youtube.com/watch?v={m.group(2)}"
+    return url
 
 load_dotenv()
 
@@ -21,10 +36,17 @@ def extract_metadata(url):
     """
     Uses yt-dlp to extract metadata from a video URL.
     """
+    url = _normalize_video_url(url)
     try:
-        cmd = ["python3", "-m", "yt_dlp", "--dump-json", "--flat-playlist", "--no-warnings", url]
-        result = subprocess.run(cmd, capture_output=True, text=True, check=True)
+        cmd = [sys.executable, "-m", "yt_dlp", "--dump-json", "--no-warnings", "--no-check-certificates", url]
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        if result.returncode != 0:
+            print(f"yt-dlp stderr: {result.stderr}")
+            return None
         return json.loads(result.stdout)
+    except subprocess.TimeoutExpired:
+        print("Error extracting metadata: yt-dlp timed out")
+        return None
     except Exception as e:
         print(f"Error extracting metadata: {e}")
         return None
@@ -35,6 +57,7 @@ def extract_frame(url, timestamp_sec=2):
     Instead of downloading the full video and using OpenCV (which has codec issues),
     we use yt-dlp to download the thumbnail.
     """
+    url = _normalize_video_url(url)
     try:
         import hashlib
         import tempfile
@@ -59,13 +82,15 @@ def extract_frame(url, timestamp_sec=2):
         with tempfile.TemporaryDirectory() as tmpdirname:
             # Use yt-dlp to download the thumbnail
             cmd = [
-                "python3", "-m", "yt_dlp", 
+                sys.executable, "-m", "yt_dlp",
                 "--write-thumbnail", "--skip-download",
-                "-o", os.path.join(tmpdirname, "thumb"), 
-                "--no-warnings", 
+                "-o", os.path.join(tmpdirname, "thumb"),
+                "--no-warnings", "--no-check-certificates",
                 url
             ]
-            subprocess.run(cmd, capture_output=True, text=True, check=True)
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+            if result.returncode != 0:
+                return None
             
             # Find the downloaded thumbnail (it might have different extensions like .jpg, .webp)
             thumbs = glob.glob(os.path.join(tmpdirname, "thumb*"))
